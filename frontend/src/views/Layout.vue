@@ -1,0 +1,213 @@
+<template>
+  <el-container class="layout-container">
+    <!-- 侧边栏 -->
+    <el-aside :width="isCollapse ? '64px' : '220px'" class="sidebar">
+      <div class="logo">
+        <el-icon :size="24" color="#00d4ff"><Key /></el-icon>
+        <span v-show="!isCollapse" class="logo-text">智能风控</span>
+      </div>
+
+      <el-menu
+        :default-active="currentRoute"
+        :collapse="isCollapse"
+        router
+        class="sidebar-menu"
+        background-color="transparent"
+        text-color="#8899aa"
+        active-text-color="#00d4ff"
+      >
+        <el-menu-item v-for="item in menuItems" :key="item.path" :index="item.path">
+          <el-icon><component :is="item.icon" /></el-icon>
+          <template #title>{{ item.title }}</template>
+        </el-menu-item>
+      </el-menu>
+    </el-aside>
+
+    <el-container>
+      <!-- 顶部栏 -->
+      <el-header class="header">
+        <div class="header-left">
+          <el-icon class="collapse-btn" @click="isCollapse = !isCollapse">
+            <Fold v-if="!isCollapse" />
+            <Expand v-else />
+          </el-icon>
+          <el-breadcrumb separator="/">
+            <el-breadcrumb-item :to="{ path: '/' }">首页</el-breadcrumb-item>
+            <el-breadcrumb-item>{{ currentTitle }}</el-breadcrumb-item>
+          </el-breadcrumb>
+        </div>
+
+        <div class="header-right">
+          <el-dropdown @command="handleCommand">
+            <span class="user-info">
+              <el-avatar :size="32" :icon="UserFilled" />
+              <span class="username">{{ userStore.userInfo.realName || userStore.userInfo.username || '用户' }}</span>
+              <el-icon><ArrowDown /></el-icon>
+            </span>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="logout">退出登录</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
+      </el-header>
+
+      <!-- 主内容区 -->
+      <el-main class="main-content">
+        <router-view v-if="isRouterAlive" :key="route.fullPath" />
+      </el-main>
+    </el-container>
+  </el-container>
+</template>
+
+<script setup>
+import { ref, computed, watch, nextTick } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Key, Fold, Expand, UserFilled, ArrowDown } from '@element-plus/icons-vue'
+import { useUserStore } from '../store/user'
+
+const route = useRoute()
+const router = useRouter()
+const userStore = useUserStore()
+const isCollapse = ref(false)
+const isRouterAlive = ref(true)
+
+// 路由变化时强制刷新组件
+watch(() => route.path, async () => {
+  isRouterAlive.value = false
+  await nextTick()
+  isRouterAlive.value = true
+})
+
+const menuItems = [
+  { path: '/dashboard', title: '风控数据大屏', icon: 'DataAnalysis' },
+  { path: '/cases', title: '案件管理', icon: 'Document' },
+  { path: '/predict', title: '智能风控预测', icon: 'MagicStick' },
+  { path: '/review', title: '人工审核审批', icon: 'Checked' },
+  { path: '/visualization', title: '数据可视化', icon: 'TrendCharts' },
+  { path: '/users', title: '用户管理', icon: 'User' },
+  { path: '/settings', title: '系统配置', icon: 'Setting' }
+]
+
+const currentRoute = computed(() => route.path)
+const currentTitle = computed(() => {
+  const item = menuItems.find(m => m.path === route.path)
+  return item ? item.title : ''
+})
+
+const handleCommand = (command) => {
+  if (command === 'logout') {
+    userStore.logout()
+    router.push('/login')
+  }
+}
+</script>
+
+<style scoped>
+.layout-container {
+  height: 100vh;
+  background: #0a1628;
+}
+
+.sidebar {
+  background: linear-gradient(180deg, rgba(5, 15, 35, 0.98) 0%, rgba(10, 25, 50, 0.98) 100%);
+  border-right: 1px solid rgba(0, 150, 255, 0.15);
+  transition: width 0.3s;
+  overflow: hidden;
+}
+
+.logo {
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-bottom: 1px solid rgba(0, 150, 255, 0.15);
+}
+
+.logo-text {
+  font-size: 16px;
+  font-weight: 600;
+  color: #00d4ff;
+  white-space: nowrap;
+  text-shadow: 0 0 10px rgba(0, 212, 255, 0.3);
+}
+
+.sidebar-menu {
+  border-right: none;
+}
+
+.sidebar-menu :deep(.el-menu-item) {
+  border-radius: 8px;
+  margin: 4px 8px;
+  height: 46px;
+  line-height: 46px;
+}
+
+.sidebar-menu :deep(.el-menu-item:hover) {
+  background: rgba(0, 150, 255, 0.1);
+}
+
+.sidebar-menu :deep(.el-menu-item.is-active) {
+  background: linear-gradient(135deg, rgba(0, 100, 200, 0.2) 0%, rgba(0, 150, 255, 0.1) 100%);
+  border: 1px solid rgba(0, 150, 255, 0.3);
+}
+
+.header {
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(5, 15, 35, 0.95);
+  border-bottom: 1px solid rgba(0, 150, 255, 0.15);
+  padding: 0 20px;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.collapse-btn {
+  font-size: 20px;
+  color: #8899aa;
+  cursor: pointer;
+  transition: color 0.3s;
+}
+
+.collapse-btn:hover {
+  color: #00d4ff;
+}
+
+.header-left :deep(.el-breadcrumb__inner) {
+  color: #8899aa;
+}
+
+.header-left :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) {
+  color: #00d4ff;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+}
+
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: #8899aa;
+}
+
+.username {
+  font-size: 14px;
+}
+
+.main-content {
+  background: #0a1628;
+  overflow-y: auto;
+}
+</style>

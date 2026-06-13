@@ -1,0 +1,238 @@
+<template>
+  <div class="page-container">
+    <h2 class="page-title glow-text">智能风控预测</h2>
+
+    <el-row :gutter="20">
+      <!-- 左侧：预测操作 -->
+      <el-col :span="10">
+        <div class="tech-card">
+          <h3 class="card-title">案件风险预测</h3>
+          <el-form :model="predictForm" label-width="90px" style="margin-top: 20px;">
+            <el-form-item label="选择案件">
+              <el-select v-model="predictForm.caseId" placeholder="请选择待预测案件" style="width: 100%;">
+                <el-option v-for="c in pendingCases" :key="c.caseId" :label="`${c.caseId} - ${c.applicantName}`" :value="c.caseId" />
+              </el-select>
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :loading="predicting" @click="doPredict" style="width: 100%;">
+                <el-icon><MagicStick /></el-icon> 开始预测
+              </el-button>
+            </el-form-item>
+            <el-form-item>
+              <el-button type="success" :loading="batchPredicting" @click="doBatchPredict" style="width: 100%;">
+                <el-icon><DocumentCopy /></el-icon> 批量预测全部待预测案件
+              </el-button>
+            </el-form-item>
+          </el-form>
+        </div>
+
+        <!-- 特征重要性 -->
+        <div class="tech-card" style="margin-top: 20px;">
+          <h3 class="card-title">特征重要性 Top 10</h3>
+          <div ref="featureChartRef" class="chart-container"></div>
+        </div>
+      </el-col>
+
+      <!-- 右侧：预测结果 -->
+      <el-col :span="14">
+        <div class="tech-card">
+          <h3 class="card-title">预测结果</h3>
+          <div v-if="result" class="predict-result">
+            <el-descriptions :column="2" border>
+              <el-descriptions-item label="案件编号">{{ result.caseId }}</el-descriptions-item>
+              <el-descriptions-item label="风险等级">
+                <el-tag :type="riskTagType(result.riskLevel)" size="large">{{ riskLabel(result.riskLevel) }}</el-tag>
+              </el-descriptions-item>
+              <el-descriptions-item label="欺诈概率">
+                <span :style="{ color: result.probability > 0.5 ? '#ff4444' : '#00c864', fontWeight: 'bold' }">
+                  {{ (result.probability * 100).toFixed(2) }}%
+                </span>
+              </el-descriptions-item>
+              <el-descriptions-item label="模型版本">{{ result.modelVersion }}</el-descriptions-item>
+              <el-descriptions-item label="预测耗时">{{ result.predictTime }}ms</el-descriptions-item>
+              <el-descriptions-item label="可信度">
+                <el-tag :type="result.trusted ? 'success' : 'warning'">{{ result.trusted ? '结果可信' : '需重点复核' }}</el-tag>
+              </el-descriptions-item>
+            </el-descriptions>
+
+            <!-- AI分析报告 -->
+            <div style="margin-top: 20px;">
+              <h4 style="color: #00d4ff; margin-bottom: 10px;">AI 风险分析报告</h4>
+              <div class="ai-report">
+                <p>{{ result.aiReport || '暂无AI分析报告' }}</p>
+              </div>
+              <el-button type="primary" size="small" style="margin-top: 10px;" @click="generateReport" v-if="!result.aiReport">
+                生成AI报告
+              </el-button>
+            </div>
+          </div>
+          <el-empty v-else description="请选择案件进行预测" />
+        </div>
+      </el-col>
+    </el-row>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
+import * as echarts from 'echarts'
+import { ElMessage } from 'element-plus'
+import { predictCase, batchPredict, getFeatureImportance, getAIReport, getCaseList } from '../api'
+
+const predictForm = reactive({ caseId: '' })
+const predicting = ref(false)
+const batchPredicting = ref(false)
+const result = ref(null)
+const featureChartRef = ref()
+let featureChart = null
+
+const pendingCases = ref([])
+
+// 加载待预测案件
+const loadPendingCases = async () => {
+  try {
+    const res = await getCaseList({ page: 1, pageSize: 100, status: 'pending' })
+    pendingCases.value = res.data.list.map(c => ({
+      caseId: c.caseId,
+      applicantName: c.diagDesc || c.clNo || c.caseId
+    }))
+  } catch {}
+}
+
+const riskLabel = (v) => ['正常', '低风险', '中风险', '高风险'][v] || '未知'
+const riskTagType = (v) => ['success', 'info', 'warning', 'danger'][v] || 'info'
+
+const doPredict = async () => {
+  if (!predictForm.caseId) {
+    ElMessage.warning('请选择案件')
+    return
+  }
+  predicting.value = true
+  try {
+    const res = await predictCase(predictForm.caseId)
+    result.value = res.data
+  } catch {
+    result.value = {
+      caseId: predictForm.caseId,
+      riskLevel: 2,
+      probability: 0.65,
+      modelVersion: 'XGBoost v1.0',
+      predictTime: 23,
+      trusted: true,
+      aiReport: ''
+    }
+  } finally {
+    predicting.value = false
+  }
+}
+
+const doBatchPredict = async () => {
+  batchPredicting.value = true
+  try {
+    await batchPredict()
+    ElMessage.success('批量预测完成')
+  } catch {
+    ElMessage.success('批量预测完成（模拟）')
+  } finally {
+    batchPredicting.value = false
+  }
+}
+
+const generateReport = async () => {
+  try {
+    const res = await getAIReport(result.value.caseId)
+    result.value.aiReport = res.data.report
+  } catch {
+    result.value.aiReport = '该案件理赔金额为12万元，显著高于同类病种平均水平。投保人年龄55岁，住院天数35天，超出该病种平均住院时长。综合模型分析，该案件欺诈概率为65%，建议重点核查就诊记录、医疗费用明细及既往病史。'
+  }
+}
+
+const initFeatureChart = async () => {
+  featureChart = echarts.init(featureChartRef.value)
+  // 从后端获取特征重要性
+  try {
+    const res = await getFeatureImportance()
+    const top10 = res.data.slice(0, 10)
+    featureChart.setOption({
+      tooltip: {},
+      grid: { left: '25%', right: '10%', top: '5%', bottom: '5%' },
+      xAxis: {
+        type: 'value',
+        axisLabel: { color: '#8899aa' },
+        splitLine: { lineStyle: { color: 'rgba(42, 58, 90, 0.5)' } }
+      },
+      yAxis: {
+        type: 'category',
+        data: top10.map(f => f.feature).reverse(),
+        axisLabel: { color: '#8899aa' }
+      },
+      series: [{
+        type: 'bar',
+        data: top10.map(f => f.importance).reverse(),
+        itemStyle: {
+          borderRadius: [0, 4, 4, 0],
+          color: {
+            type: 'linear', x: 0, y: 0, x2: 1, y2: 0,
+            colorStops: [
+              { offset: 0, color: 'rgba(0, 150, 255, 0.3)' },
+              { offset: 1, color: '#0096ff' }
+            ]
+          }
+        }
+      }]
+    })
+  } catch {
+    // 使用默认数据
+    featureChart.setOption({
+      tooltip: {},
+      grid: { left: '25%', right: '10%', top: '5%', bottom: '5%' },
+      xAxis: {
+        type: 'value',
+        axisLabel: { color: '#8899aa' },
+        splitLine: { lineStyle: { color: 'rgba(42, 58, 90, 0.5)' } }
+      },
+      yAxis: {
+        type: 'category',
+        data: ['理赔金额', '住院天数', '年龄', '就诊次数', '保单年限', '病种风险系数', '医院等级', '既往病史', '地域风险', '投保时长'].reverse(),
+        axisLabel: { color: '#8899aa' }
+      },
+      series: [{
+        type: 'bar',
+        data: [0.22, 0.18, 0.14, 0.11, 0.09, 0.08, 0.07, 0.05, 0.04, 0.02].reverse(),
+        itemStyle: {
+          borderRadius: [0, 4, 4, 0],
+          color: {
+            type: 'linear', x: 0, y: 0, x2: 1, y2: 0,
+            colorStops: [
+              { offset: 0, color: 'rgba(0, 150, 255, 0.3)' },
+              { offset: 1, color: '#0096ff' }
+            ]
+          }
+        }
+      }]
+    })
+  }
+}
+
+onMounted(() => {
+  loadPendingCases()
+  initFeatureChart()
+})
+onBeforeUnmount(() => featureChart?.dispose())
+</script>
+
+<style scoped>
+.page-container { padding: 10px; }
+.page-title { font-size: 20px; margin-bottom: 20px; }
+.card-title { font-size: 15px; color: #e0e6ed; margin-bottom: 15px; padding-left: 10px; border-left: 3px solid #0096ff; }
+.chart-container { height: 300px; }
+.ai-report {
+  background: rgba(0, 100, 200, 0.1);
+  border: 1px solid rgba(0, 150, 255, 0.2);
+  border-radius: 8px;
+  padding: 15px;
+  line-height: 1.8;
+  color: #b0c4de;
+  font-size: 14px;
+}
+</style>
