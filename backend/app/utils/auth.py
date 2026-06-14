@@ -1,8 +1,13 @@
 import jwt
 import functools
+import hashlib
 from flask import request, jsonify
 
 SECRET_KEY = 'ins-fraud-detector-secret-key-2024'
+
+def hash_password(password):
+    """SHA256哈希密码"""
+    return hashlib.sha256((password + SECRET_KEY).encode('utf-8')).hexdigest()
 
 def create_token(user_id, username, role):
     payload = {

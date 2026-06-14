@@ -23,7 +23,7 @@
 
     <div class="tech-card">
       <el-table :data="userList" style="width: 100%" v-loading="loading"
-        header-cell-style="{ background: 'rgba(0,50,100,0.3)', color: '#e0e6ed' }">
+        :header-cell-style="{ background: 'rgba(0,50,100,0.3)', color: '#e0e6ed' }">
         <el-table-column prop="id" label="ID" width="60" />
         <el-table-column prop="username" label="账号" width="120" />
         <el-table-column prop="realName" label="姓名" width="100" />
@@ -37,6 +37,7 @@
             <el-switch v-model="row.status" :active-value="1" :inactive-value="0" @change="toggleStatus(row)" />
           </template>
         </el-table-column>
+        <el-table-column prop="lastLogin" label="最后登录" width="170" />
         <el-table-column prop="createTime" label="创建时间" width="170" />
         <el-table-column label="操作" fixed="right">
           <template #default="{ row }">
@@ -57,7 +58,7 @@
           <el-input v-model="userForm.realName" />
         </el-form-item>
         <el-form-item label="密码" v-if="!isEdit">
-          <el-input v-model="userForm.password" type="password" show-password />
+          <el-input v-model="userForm.password" type="password" show-password placeholder="不少于6位" />
         </el-form-item>
         <el-form-item label="角色">
           <el-select v-model="userForm.role" style="width: 100%;">
@@ -95,14 +96,10 @@ const roleTagType = (v) => ({ reviewer: '', admin: 'warning', superadmin: 'dange
 const loadUsers = async () => {
   loading.value = true
   try {
-    const res = await getUserList({ keyword: searchKeyword.value, role: searchRole.value })
-    userList.value = res.data
+    const res = await getUserList({ keyword: searchKeyword.value, role: searchRole.value, page: 1, pageSize: 1000 })
+    userList.value = res.data.list || res.data || []
   } catch {
-    userList.value = [
-      { id: 1, username: 'admin', realName: '系统管理员', role: 'superadmin', status: 1, createTime: '2024-01-01 00:00:00' },
-      { id: 2, username: 'reviewer1', realName: '张三', role: 'reviewer', status: 1, createTime: '2024-03-15 10:00:00' },
-      { id: 3, username: 'admin2', realName: '李四', role: 'admin', status: 1, createTime: '2024-04-01 09:00:00' }
-    ]
+    userList.value = []
   } finally {
     loading.value = false
   }
@@ -130,23 +127,30 @@ const saveUser = async () => {
     ElMessage.success('保存成功')
     dialogVisible.value = false
     loadUsers()
-  } catch {}
+  } catch {
+    ElMessage.error('保存失败')
+  }
 }
 
 const deleteUser = async (row) => {
-  await ElMessageBox.confirm(`确认删除用户 ${row.username}？`, '提示', { type: 'warning' })
   try {
+    await ElMessageBox.confirm(`确认删除用户 ${row.username}？`, '提示', { type: 'warning' })
     await apiDeleteUser(row.id)
     ElMessage.success('删除成功')
     loadUsers()
-  } catch {}
+  } catch {
+    // 用户取消删除
+  }
 }
 
 const toggleStatus = async (row) => {
   try {
     await updateUser({ id: row.id, status: row.status })
     ElMessage.success('状态更新成功')
-  } catch {}
+  } catch {
+    ElMessage.error('状态更新失败')
+    loadUsers()
+  }
 }
 
 onMounted(() => loadUsers())

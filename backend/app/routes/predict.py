@@ -3,6 +3,7 @@ from app import db
 from app.models.case import CaseInfo, RiskResult
 from app.services.model_service import predict_single, get_feature_importance, get_model
 from app.utils.auth import login_required
+from app.utils.log import add_log
 
 predict_bp = Blueprint('predict', __name__)
 
@@ -65,6 +66,7 @@ def predict_case():
     case.status = 'predicted'
     db.session.commit()
 
+    add_log(request.user.get('username', ''), '风控预测', f'预测案件 {case_id}，风险等级：{result["riskLevel"]}', 'info')
     return jsonify({'code': 200, 'message': '预测完成', 'data': risk_result.to_dict()})
 
 @predict_bp.route('/feature-importance', methods=['GET'])
@@ -79,12 +81,25 @@ def model_info():
     model = get_model()
     if model is None:
         return jsonify({'code': 200, 'data': {'loaded': False, 'name': '未加载'}})
+
+    # 获取当前活跃模型版本信息
+    model_name = 'XGBoost风控模型'
+    model_version = 'v1.0'
+    try:
+        from app.models.user import ModelVersion
+        active_mv = ModelVersion.query.filter_by(status='active').first()
+        if active_mv:
+            model_name = active_mv.name
+            model_version = active_mv.version
+    except:
+        pass
+
     return jsonify({
         'code': 200,
         'data': {
             'loaded': True,
-            'name': 'XGBoost风控模型',
-            'version': 'v1.0',
+            'name': model_name,
+            'version': model_version,
             'nFeatures': model.n_features_in_,
             'nClasses': model.n_classes_
         }
@@ -139,4 +154,5 @@ def batch_predict():
             count += 1
 
     db.session.commit()
+    add_log(request.user.get('username', ''), '风控预测', f'批量预测 {count} 条案件', 'info')
     return jsonify({'code': 200, 'message': f'批量预测完成，共处理 {count} 条案件'})

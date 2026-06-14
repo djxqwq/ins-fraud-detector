@@ -44,11 +44,12 @@ def create_app():
 
 def init_admin():
     from app.models.user import UserInfo
+    from app.utils.auth import hash_password
     admin = UserInfo.query.filter_by(username='admin').first()
     if not admin:
         admin = UserInfo(
             username='admin',
-            password='admin123',
+            password=hash_password('admin123'),
             real_name='系统管理员',
             role='superadmin',
             status=1

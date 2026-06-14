@@ -5,7 +5,6 @@ class CaseInfo(db.Model):
     __tablename__ = 'case_info'
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     case_id = db.Column(db.String(50), unique=True, nullable=False)
-    # 原始数据字段（对应test.xlsx的关键列）
     cl_no = db.Column(db.String(50))
     line_no = db.Column(db.Float)
     incur_date_from = db.Column(db.String(20))
@@ -42,12 +41,11 @@ class CaseInfo(db.Model):
     fx_rate = db.Column(db.Float, default=0)
     cl_line_no = db.Column(db.Float, default=0)
     pocy_plan_desc = db.Column(db.String(200))
-    # 状态
-    status = db.Column(db.String(20), default='pending')  # pending/predicted/reviewing/approved/rejected/archived
+    status = db.Column(db.String(20), default='pending')
     creator = db.Column(db.String(50), default='system')
+    source_file = db.Column(db.String(200), default='')
     create_time = db.Column(db.DateTime, default=datetime.now)
 
-    # 关联风控结果
     risk_result = db.relationship('RiskResult', backref='case', uselist=False)
 
     def to_dict(self):
@@ -60,15 +58,39 @@ class CaseInfo(db.Model):
             'id': self.id,
             'caseId': self.case_id,
             'clNo': self.cl_no,
+            'lineNo': self.line_no,
+            'diagCode': self.diag_code,
             'diagDesc': self.diag_desc,
             'provName': self.prov_name,
+            'provCode': self.prov_code,
+            'provLevel': self.prov_level,
             'appAmt': self.app_amt,
             'payAmtUsd': self.pay_amt_usd,
             'benSpend': self.ben_spend,
+            'subAmt': self.sub_amt,
+            'clSocialPayAmt': self.cl_social_pay_amt,
+            'clOwnerPayAmt': self.cl_owner_pay_amt,
+            'clSelfCatPayAmt': self.cl_self_cat_pay_amt,
+            'totalReceiptAmt': self.total_receipt_amt,
+            'copayPct': self.copay_pct,
+            'dedAmt': self.ded_amt,
+            'noOfYr': self.no_of_yr,
+            'mbrType': self.mbr_type,
+            'mbrFirstName': self.mbr_first_name,
+            'payeeFirstName': self.payee_first_name,
+            'insurInvoiceInd': self.insur_invoice_ind,
+            'orgInsurInvoiceInd': self.org_insur_invoice_ind,
+            'invoiceCnt': self.invoice_cnt,
+            'fxRate': self.fx_rate,
+            'clLineNo': self.cl_line_no,
+            'orgPresAmtValue': self.org_pres_amt_value,
+            'pocyPlanDesc': self.pocy_plan_desc,
             'status': self.status,
+            'creator': self.creator,
+            'sourceFile': self.source_file,
+            'createTime': self.create_time.strftime('%Y-%m-%d %H:%M:%S') if self.create_time else '',
             'riskLevel': risk_level,
             'probability': probability,
-            'createTime': self.create_time.strftime('%Y-%m-%d %H:%M:%S') if self.create_time else ''
         }
 
 
@@ -76,15 +98,15 @@ class RiskResult(db.Model):
     __tablename__ = 'risk_result'
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     case_id = db.Column(db.String(50), db.ForeignKey('case_info.case_id'), unique=True)
-    risk_level = db.Column(db.Integer, default=0)  # 0=正常 1=欺诈
+    risk_level = db.Column(db.Integer, default=0)
     probability = db.Column(db.Float, default=0.0)
     model_version = db.Column(db.String(50), default='XGBoost v1.0')
     ai_report = db.Column(db.Text, default='')
     reviewer = db.Column(db.String(50), default='')
     review_comment = db.Column(db.Text, default='')
-    review_result = db.Column(db.String(20), default='')  # approved/rejected
+    review_result = db.Column(db.String(20), default='')
     review_time = db.Column(db.DateTime, nullable=True)
-    predict_time = db.Column(db.Integer, default=0)  # 预测耗时ms
+    predict_time = db.Column(db.Integer, default=0)
     create_time = db.Column(db.DateTime, default=datetime.now)
 
     def to_dict(self):
@@ -100,5 +122,5 @@ class RiskResult(db.Model):
             'reviewResult': self.review_result,
             'reviewTime': self.review_time.strftime('%Y-%m-%d %H:%M:%S') if self.review_time else '',
             'predictTime': self.predict_time,
-            'createTime': self.create_time.strftime('%Y-%m-%d %H:%M:%S') if self.create_time else ''
+            'createTime': self.create_time.strftime('%Y-%m-%d %H:%M:%S') if self.create_time else '',
         }

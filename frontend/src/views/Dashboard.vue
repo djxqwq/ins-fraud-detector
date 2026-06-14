@@ -2,6 +2,9 @@
   <div class="dashboard">
     <h2 class="page-title glow-text">风控数据大屏</h2>
 
+    <!-- 异常预警 -->
+    <el-alert v-if="alert" :title="alert.message" type="warning" :closable="false" show-icon style="margin-bottom: 15px;" />
+
     <!-- 核心指标卡片 -->
     <el-row :gutter="20" class="stat-row">
       <el-col :span="6">
@@ -52,52 +55,44 @@
 
     <!-- 图表区域 -->
     <el-row :gutter="20" style="margin-top: 20px;">
-      <el-col :span="12">
+      <el-col :span="8">
         <div class="tech-card">
-          <h3 class="card-title">案件风险等级分布</h3>
+          <h3 class="card-title">风险等级分布</h3>
           <div ref="pieChartRef" class="chart-container"></div>
         </div>
       </el-col>
-      <el-col :span="12">
+      <el-col :span="8">
         <div class="tech-card">
-          <h3 class="card-title">近7天案件量趋势</h3>
+          <h3 class="card-title">案件趋势</h3>
           <div ref="lineChartRef" class="chart-container"></div>
+        </div>
+      </el-col>
+      <el-col :span="8">
+        <div class="tech-card">
+          <h3 class="card-title">医院案件量 Top 5</h3>
+          <div ref="barChartRef" class="chart-container"></div>
         </div>
       </el-col>
     </el-row>
 
-    <el-row :gutter="20" style="margin-top: 20px;">
-      <el-col :span="12">
-        <div class="tech-card">
-          <h3 class="card-title">不同病种风险占比</h3>
-          <div ref="barChartRef" class="chart-container"></div>
-        </div>
-      </el-col>
-      <el-col :span="12">
-        <div class="tech-card">
-          <h3 class="card-title">AI 智能解读</h3>
-          <div class="ai-analysis">
-            <div class="ai-message" v-if="aiAnalysis">
-              <p>{{ aiAnalysis }}</p>
-            </div>
-            <div v-else class="ai-loading">
-              <el-icon class="is-loading"><Loading /></el-icon>
-              <span>AI 正在分析数据...</span>
-            </div>
-            <el-button type="primary" size="small" style="margin-top: 15px;" @click="refreshAI">
-              <el-icon><Refresh /></el-icon> 刷新分析
-            </el-button>
-          </div>
-        </div>
-      </el-col>
-    </el-row>
+    <!-- AI 智能解读 -->
+    <div class="tech-card" style="margin-top: 20px;">
+      <h3 class="card-title">AI 智能解读</h3>
+      <div class="ai-analysis">
+        <el-icon :size="20" color="#00d4ff" style="margin-right: 10px;"><ChatDotRound /></el-icon>
+        <span>{{ aiAnalysis }}</span>
+        <el-button type="primary" size="small" style="margin-left: 15px;" @click="refreshAI">
+          <el-icon><Refresh /></el-icon> 刷新分析
+        </el-button>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import * as echarts from 'echarts'
-import { getDashboardData, getAIDataAnalysis } from '../api'
+import { getDashboardData, getAIDataAnalysis, getAlert } from '../api'
 
 const stats = ref({
   totalCases: 0,
@@ -106,6 +101,7 @@ const stats = ref({
   passRate: '0.0'
 })
 
+const alert = ref(null)
 const aiAnalysis = ref('')
 const pieChartRef = ref()
 const lineChartRef = ref()
@@ -135,10 +131,10 @@ const initCharts = () => {
         label: { show: true, fontSize: 14, fontWeight: 'bold' }
       },
       data: [
-        { value: 120, name: '正常', itemStyle: { color: '#00c864' } },
-        { value: 45, name: '低风险', itemStyle: { color: '#0096ff' } },
-        { value: 25, name: '中风险', itemStyle: { color: '#ffc800' } },
-        { value: 10, name: '高风险', itemStyle: { color: '#ff4444' } }
+        { value: 0, name: '正常', itemStyle: { color: '#00c864' } },
+        { value: 0, name: '低风险', itemStyle: { color: '#0096ff' } },
+        { value: 0, name: '中风险', itemStyle: { color: '#ffc800' } },
+        { value: 0, name: '高风险', itemStyle: { color: '#ff4444' } }
       ]
     }]
   })
@@ -150,7 +146,7 @@ const initCharts = () => {
     grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
     xAxis: {
       type: 'category',
-      data: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+      data: [],
       axisLine: { lineStyle: { color: '#2a3a5a' } },
       axisLabel: { color: '#8899aa' }
     },
@@ -165,7 +161,7 @@ const initCharts = () => {
         name: '案件量',
         type: 'line',
         smooth: true,
-        data: [15, 22, 18, 28, 25, 12, 20],
+        data: [],
         lineStyle: { color: '#0096ff', width: 2 },
         areaStyle: {
           color: {
@@ -177,28 +173,20 @@ const initCharts = () => {
           }
         },
         itemStyle: { color: '#0096ff' }
-      },
-      {
-        name: '风险案件',
-        type: 'line',
-        smooth: true,
-        data: [3, 5, 4, 7, 6, 2, 4],
-        lineStyle: { color: '#ff6432', width: 2 },
-        itemStyle: { color: '#ff6432' }
       }
     ]
   })
 
-  // 柱状图 - 病种风险
+  // 柱状图 - 医院
   barChart = echarts.init(barChartRef.value)
   barChart.setOption({
     tooltip: { trigger: 'axis' },
     grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
     xAxis: {
       type: 'category',
-      data: ['心脏病', '糖尿病', '骨折', '肺炎', '肿瘤', '脑卒中'],
+      data: [],
       axisLine: { lineStyle: { color: '#2a3a5a' } },
-      axisLabel: { color: '#8899aa' }
+      axisLabel: { color: '#8899aa', rotate: 15 }
     },
     yAxis: {
       type: 'value',
@@ -208,7 +196,7 @@ const initCharts = () => {
     },
     series: [{
       type: 'bar',
-      data: [35, 28, 15, 22, 42, 30],
+      data: [],
       itemStyle: {
         borderRadius: [4, 4, 0, 0],
         color: {
@@ -227,7 +215,42 @@ const initCharts = () => {
 const loadData = async () => {
   try {
     const res = await getDashboardData()
-    stats.value = res.data
+    const d = res.data
+    stats.value = {
+      totalCases: d.totalCases,
+      riskCases: d.riskCases,
+      fraudRate: d.fraudRate,
+      passRate: d.passRate
+    }
+    alert.value = d.alert || null
+
+    // 更新饼图
+    pieChart?.setOption({
+      series: [{
+        data: [
+          { value: d.totalNormal || 0, name: '正常', itemStyle: { color: '#00c864' } },
+          { value: d.totalLow || 0, name: '低风险', itemStyle: { color: '#0096ff' } },
+          { value: d.totalMedium || 0, name: '中风险', itemStyle: { color: '#ffc800' } },
+          { value: d.totalHigh || 0, name: '高风险', itemStyle: { color: '#ff4444' } }
+        ]
+      }]
+    })
+
+    // 更新折线图
+    if (d.monthly && d.monthly.length > 0) {
+      lineChart?.setOption({
+        xAxis: { data: d.monthly.map(m => m.month) },
+        series: [{ data: d.monthly.map(m => m.count) }]
+      })
+    }
+
+    // 更新柱状图
+    if (d.provStats && d.provStats.length > 0) {
+      barChart?.setOption({
+        xAxis: { data: d.provStats.map(p => p.name) },
+        series: [{ data: d.provStats.map(p => p.count) }]
+      })
+    }
   } catch {
     // 使用模拟数据
     stats.value = {
@@ -257,51 +280,38 @@ const handleResize = () => {
 }
 
 onMounted(() => {
-  loadData()
   initCharts()
+  loadData()
   refreshAI()
   window.addEventListener('resize', handleResize)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', handleResize)
-  pieChart?.dispose()
-  lineChart?.dispose()
-  barChart?.dispose()
+  try { pieChart?.dispose() } catch {}
+  try { lineChart?.dispose() } catch {}
+  try { barChart?.dispose() } catch {}
 })
 </script>
 
 <style scoped>
-.dashboard {
-  padding: 10px;
-}
-
-.page-title {
-  font-size: 20px;
-  margin-bottom: 20px;
-}
-
-.stat-row {
-  margin-bottom: 0;
-}
-
+.dashboard { padding: 10px; }
+.page-title { font-size: 20px; margin-bottom: 20px; }
+.stat-row { margin-bottom: 10px; }
 .stat-card {
+  background: linear-gradient(135deg, rgba(8, 25, 55, 0.9) 0%, rgba(4, 15, 35, 0.95) 100%);
+  border: 1px solid rgba(0, 150, 255, 0.15);
+  border-radius: 12px;
+  padding: 20px;
   display: flex;
   align-items: center;
   gap: 15px;
-  background: linear-gradient(135deg, rgba(10, 30, 60, 0.9) 0%, rgba(5, 15, 40, 0.95) 100%);
-  border: 1px solid rgba(0, 150, 255, 0.2);
-  border-radius: 8px;
-  padding: 20px;
   transition: all 0.3s;
 }
-
 .stat-card:hover {
-  border-color: rgba(0, 150, 255, 0.5);
-  box-shadow: 0 0 20px rgba(0, 150, 255, 0.15);
-  transform: translateY(-2px);
+  border-color: rgba(0, 150, 255, 0.3);
+  box-shadow: 0 0 20px rgba(0, 100, 200, 0.1);
 }
-
 .stat-icon {
   width: 56px;
   height: 56px;
@@ -310,55 +320,25 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
 }
-
-.stat-info {
-  flex: 1;
+.stat-value { font-size: 28px; font-weight: 700; color: #e0f0ff; }
+.stat-label { font-size: 13px; color: #5a7a9a; margin-top: 4px; }
+.tech-card {
+  background: linear-gradient(135deg, rgba(8, 25, 55, 0.9) 0%, rgba(4, 15, 35, 0.95) 100%);
+  border: 1px solid rgba(0, 150, 255, 0.15);
+  border-radius: 12px;
+  padding: 20px;
 }
-
-.stat-value {
-  font-size: 28px;
-  font-weight: bold;
-  color: #00d4ff;
-  text-shadow: 0 0 10px rgba(0, 212, 255, 0.3);
-}
-
-.stat-label {
-  font-size: 13px;
-  color: #8899aa;
-  margin-top: 4px;
-}
-
-.card-title {
-  font-size: 15px;
-  color: #e0e6ed;
-  margin-bottom: 15px;
-  padding-left: 10px;
-  border-left: 3px solid #0096ff;
-}
-
-.chart-container {
-  height: 280px;
-}
-
+.card-title { font-size: 15px; color: #e0e6ed; margin-bottom: 15px; padding-left: 10px; border-left: 3px solid #0096ff; }
+.chart-container { height: 280px; }
 .ai-analysis {
-  padding: 10px;
-}
-
-.ai-message {
-  background: rgba(0, 100, 200, 0.1);
-  border: 1px solid rgba(0, 150, 255, 0.2);
-  border-radius: 8px;
-  padding: 15px;
-  line-height: 1.8;
-  color: #b0c4de;
-  font-size: 14px;
-}
-
-.ai-loading {
   display: flex;
   align-items: center;
-  gap: 8px;
-  color: #0096ff;
-  padding: 20px;
+  background: rgba(0, 100, 200, 0.08);
+  border: 1px solid rgba(0, 150, 255, 0.15);
+  border-radius: 8px;
+  padding: 15px 20px;
+  color: #b0c4de;
+  font-size: 14px;
+  line-height: 1.6;
 }
 </style>

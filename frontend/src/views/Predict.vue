@@ -8,9 +8,19 @@
         <div class="tech-card">
           <h3 class="card-title">案件风险预测</h3>
           <el-form :model="predictForm" label-width="90px" style="margin-top: 20px;">
+            <el-form-item label="数据来源">
+              <el-select v-model="predictForm.sourceFile" placeholder="全部来源" clearable style="width: 100%;" @change="loadPendingCases">
+                <el-option v-for="s in sourceList" :key="s" :label="s" :value="s" />
+              </el-select>
+            </el-form-item>
             <el-form-item label="选择案件">
-              <el-select v-model="predictForm.caseId" placeholder="请选择待预测案件" style="width: 100%;">
-                <el-option v-for="c in pendingCases" :key="c.caseId" :label="`${c.caseId} - ${c.applicantName}`" :value="c.caseId" />
+              <el-select v-model="predictForm.caseId" placeholder="请选择待预测案件" style="width: 100%;" filterable>
+                <el-option v-for="c in pendingCases" :key="c.caseId" :value="c.caseId">
+                  <span style="display: flex; justify-content: space-between; align-items: center;">
+                    <span>{{ c.caseId }} - {{ c.diagDesc }}</span>
+                    <el-tag :type="c.statusTag" size="small" style="margin-left: 8px;">{{ c.statusText }}</el-tag>
+                  </span>
+                </el-option>
               </el-select>
             </el-form-item>
             <el-form-item>
@@ -59,10 +69,14 @@
             <div style="margin-top: 20px;">
               <h4 style="color: #00d4ff; margin-bottom: 10px;">AI 风险分析报告</h4>
               <div class="ai-report">
-                <p>{{ result.aiReport || '暂无AI分析报告' }}</p>
+                <div v-if="reportLoading" style="text-align: center; padding: 20px;">
+                  <el-icon class="is-loading" :size="30" color="#00d4ff"><Loading /></el-icon>
+                  <p style="margin-top: 10px; color: #00d4ff;">AI 正在分析中，请稍候...</p>
+                </div>
+                <p v-else>{{ result.aiReport || '暂无 AI 分析报告' }}</p>
               </div>
-              <el-button type="primary" size="small" style="margin-top: 10px;" @click="generateReport" v-if="!result.aiReport">
-                生成AI报告
+              <el-button type="primary" size="small" style="margin-top: 10px;" @click="generateReport" v-if="!result.aiReport && !reportLoading" :loading="reportLoading">
+                生成 AI 报告
               </el-button>
             </div>
           </div>
@@ -74,12 +88,13 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount, watch } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
-import { predictCase, batchPredict, getFeatureImportance, getAIReport, getCaseList } from '../api'
+import { Loading } from '@element-plus/icons-vue'
+import { predictCase, batchPredict, getFeatureImportance, getAIReport, getCaseList, getCaseSources } from '../api'
 
-const predictForm = reactive({ caseId: '' })
+const predictForm = reactive({ caseId: '', sourceFile: '' })
 const predicting = ref(false)
 const batchPredicting = ref(false)
 const result = ref(null)
@@ -87,15 +102,39 @@ const featureChartRef = ref()
 let featureChart = null
 
 const pendingCases = ref([])
+const sourceList = ref([])
+
+watch(() => predictForm.sourceFile, (newVal) => {
+  if (newVal) {
+    loadPendingCases()
+  } else {
+    pendingCases.value = []
+  }
+})
+
+// 加载数据来源
+const loadSources = async () => {
+  try {
+    const res = await getCaseSources()
+    sourceList.value = res.data || []
+  } catch {}
+}
 
 // 加载待预测案件
 const loadPendingCases = async () => {
   try {
-    const res = await getCaseList({ page: 1, pageSize: 100, status: 'pending' })
-    pendingCases.value = res.data.list.map(c => ({
-      caseId: c.caseId,
-      applicantName: c.diagDesc || c.clNo || c.caseId
-    }))
+    // 未选择来源时不加载
+    if (!predictForm.sourceFile) {
+      pendingCases.value = []
+      return
+    }
+    const params = { page: 1, pageSize: 1000, sourceFile: predictForm.sourceFile }
+    const res = await getCaseList(params)
+    pendingCases.value = res.data.list.map(c => {
+      const statusMap = { pending: ['待预测', 'info'], predicted: ['已预测', 'warning'], reviewed: ['已审核', 'success'], approved: ['已通过', 'success'], rejected: ['已拒赔', 'danger'], archived: ['已归档', 'info'] }
+      const [statusText, statusTag] = statusMap[c.status] || ['未知', 'info']
+      return { ...c, statusText, statusTag }
+    })
   } catch {}
 }
 
@@ -111,6 +150,7 @@ const doPredict = async () => {
   try {
     const res = await predictCase(predictForm.caseId)
     result.value = res.data
+    loadPendingCases() // 刷新案件列表
   } catch {
     result.value = {
       caseId: predictForm.caseId,
@@ -131,19 +171,28 @@ const doBatchPredict = async () => {
   try {
     await batchPredict()
     ElMessage.success('批量预测完成')
+    loadPendingCases() // 刷新案件列表
   } catch {
-    ElMessage.success('批量预测完成（模拟）')
+    ElMessage.error('批量预测失败')
   } finally {
     batchPredicting.value = false
   }
 }
 
+const reportLoading = ref(false)
+
 const generateReport = async () => {
+  reportLoading.value = true
+  result.value.aiReport = '' // 清空旧报告
   try {
     const res = await getAIReport(result.value.caseId)
     result.value.aiReport = res.data.report
+    ElMessage.success('AI 分析报告生成完成')
   } catch {
-    result.value.aiReport = '该案件理赔金额为12万元，显著高于同类病种平均水平。投保人年龄55岁，住院天数35天，超出该病种平均住院时长。综合模型分析，该案件欺诈概率为65%，建议重点核查就诊记录、医疗费用明细及既往病史。'
+    result.value.aiReport = 'AI 服务暂时不可用，请稍后再试。'
+    ElMessage.error('报告生成失败')
+  } finally {
+    reportLoading.value = false
   }
 }
 
@@ -215,10 +264,11 @@ const initFeatureChart = async () => {
 }
 
 onMounted(() => {
+  loadSources()
   loadPendingCases()
   initFeatureChart()
 })
-onBeforeUnmount(() => featureChart?.dispose())
+onBeforeUnmount(() => { try { featureChart?.dispose() } catch {} })
 </script>
 
 <style scoped>

@@ -16,7 +16,7 @@
         text-color="#8899aa"
         active-text-color="#00d4ff"
       >
-        <el-menu-item v-for="item in menuItems" :key="item.path" :index="item.path">
+        <el-menu-item v-for="item in visibleMenuItems" :key="item.path" :index="item.path">
           <el-icon><component :is="item.icon" /></el-icon>
           <template #title>{{ item.title }}</template>
         </el-menu-item>
@@ -42,6 +42,7 @@
             <span class="user-info">
               <el-avatar :size="32" :icon="UserFilled" />
               <span class="username">{{ userStore.userInfo.realName || userStore.userInfo.username || '用户' }}</span>
+              <el-tag size="small" style="margin-left: 5px;" :type="roleTagType">{{ roleLabel }}</el-tag>
               <el-icon><ArrowDown /></el-icon>
             </span>
             <template #dropdown>
@@ -55,14 +56,18 @@
 
       <!-- 主内容区 -->
       <el-main class="main-content">
-        <router-view v-if="isRouterAlive" :key="route.fullPath" />
+        <router-view v-slot="{ Component }">
+          <keep-alive>
+            <component :is="Component" />
+          </keep-alive>
+        </router-view>
       </el-main>
     </el-container>
   </el-container>
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Key, Fold, Expand, UserFilled, ArrowDown } from '@element-plus/icons-vue'
 import { useUserStore } from '../store/user'
@@ -71,29 +76,36 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const isCollapse = ref(false)
-const isRouterAlive = ref(true)
 
-// 路由变化时强制刷新组件
-watch(() => route.path, async () => {
-  isRouterAlive.value = false
-  await nextTick()
-  isRouterAlive.value = true
-})
-
-const menuItems = [
-  { path: '/dashboard', title: '风控数据大屏', icon: 'DataAnalysis' },
-  { path: '/cases', title: '案件管理', icon: 'Document' },
-  { path: '/predict', title: '智能风控预测', icon: 'MagicStick' },
-  { path: '/review', title: '人工审核审批', icon: 'Checked' },
-  { path: '/visualization', title: '数据可视化', icon: 'TrendCharts' },
-  { path: '/users', title: '用户管理', icon: 'User' },
-  { path: '/settings', title: '系统配置', icon: 'Setting' }
+const allMenuItems = [
+  { path: '/dashboard', title: '风控数据大屏', icon: 'DataAnalysis', roles: ['reviewer', 'admin', 'superadmin'] },
+  { path: '/cases', title: '案件管理', icon: 'Document', roles: ['reviewer', 'admin', 'superadmin'] },
+  { path: '/predict', title: '智能风控预测', icon: 'MagicStick', roles: ['reviewer', 'admin', 'superadmin'] },
+  { path: '/review', title: '人工审核审批', icon: 'Checked', roles: ['reviewer', 'admin', 'superadmin'] },
+  { path: '/visualization', title: '数据可视化', icon: 'TrendCharts', roles: ['admin', 'superadmin'] },
+  { path: '/users', title: '用户管理', icon: 'User', roles: ['superadmin'] },
+  { path: '/settings', title: '系统配置', icon: 'Setting', roles: ['superadmin'] }
 ]
+
+const visibleMenuItems = computed(() => {
+  const role = userStore.userInfo?.role || 'reviewer'
+  return allMenuItems.filter(item => item.roles.includes(role))
+})
 
 const currentRoute = computed(() => route.path)
 const currentTitle = computed(() => {
-  const item = menuItems.find(m => m.path === route.path)
+  const item = allMenuItems.find(m => m.path === route.path)
   return item ? item.title : ''
+})
+
+const roleLabel = computed(() => {
+  const role = userStore.userInfo?.role || ''
+  return { reviewer: '审核员', admin: '风控管理员', superadmin: '系统管理员' }[role] || role
+})
+
+const roleTagType = computed(() => {
+  const role = userStore.userInfo?.role || ''
+  return { reviewer: '', admin: 'warning', superadmin: 'danger' }[role] || 'info'
 })
 
 const handleCommand = (command) => {

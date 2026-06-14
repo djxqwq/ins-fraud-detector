@@ -7,17 +7,37 @@
       <el-col :span="12">
         <div class="tech-card">
           <h3 class="card-title">模型管理</h3>
-          <el-descriptions :column="1" border style="margin-top: 15px;">
-            <el-descriptions-item label="当前模型">XGBoost v1.0</el-descriptions-item>
-            <el-descriptions-item label="模型文件">xgb_model.pkl</el-descriptions-item>
-            <el-descriptions-item label="标准化文件">scaler.pkl</el-descriptions-item>
-            <el-descriptions-item label="更新时间">2024-06-01 10:00:00</el-descriptions-item>
+          <el-descriptions :column="2" border style="margin-top: 15px;">
+            <el-descriptions-item label="模型状态">
+              <el-tag :type="modelInfo?.loaded ? 'success' : 'danger'" size="small">
+                {{ modelInfo?.loaded ? '已加载' : '未加载' }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="模型名称">{{ modelInfo?.name || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="模型版本">{{ modelInfo?.version || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="特征数量">{{ modelInfo?.nFeatures || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="分类类别">{{ modelInfo?.nClasses || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="当前版本">{{ activeModel ? activeModel.version : '-' }}</el-descriptions-item>
+            <el-descriptions-item label="更新时间" :span="2">{{ activeModel ? activeModel.createTime : '-' }}</el-descriptions-item>
           </el-descriptions>
+
+          <!-- 特征重要性 -->
+          <div v-if="featureImportance.length > 0" style="margin-top: 20px;">
+            <h4 style="color: #8899aa; margin-bottom: 10px;">Top 10 特征重要性</h4>
+            <div v-for="(item, index) in featureImportance.slice(0, 10)" :key="item.feature" style="display: flex; align-items: center; margin-bottom: 6px;">
+              <span style="width: 130px; font-size: 12px; color: #e0e6ed; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ item.feature }}</span>
+              <div style="flex: 1; height: 16px; background: rgba(0,50,100,0.3); border-radius: 3px; margin: 0 10px; overflow: hidden;">
+                <div :style="{ width: (item.importance * 100 / featureImportance[0].importance) + '%', height: '100%', background: 'linear-gradient(90deg, #0096ff, #00d4ff)', borderRadius: '3px' }"></div>
+              </div>
+              <span style="width: 50px; font-size: 12px; color: #00d4ff; text-align: right;">{{ (item.importance * 100).toFixed(1) }}%</span>
+            </div>
+          </div>
 
           <el-upload
             action="/api/system/model/upload"
             :headers="uploadHeaders"
             :on-success="onModelUpload"
+            :on-error="onModelUploadError"
             accept=".pkl"
             style="margin-top: 15px;"
           >
@@ -25,14 +45,24 @@
           </el-upload>
 
           <h4 style="color: #8899aa; margin-top: 20px; margin-bottom: 10px;">历史版本</h4>
-          <el-timeline>
-            <el-timeline-item timestamp="2024-06-01" placement="top" color="#0096ff">
-              <p>XGBoost v1.0 - 当前使用</p>
-            </el-timeline-item>
-            <el-timeline-item timestamp="2024-05-15" placement="top" color="#8899aa">
-              <p>XGBoost v0.9 - 初始版本</p>
-            </el-timeline-item>
-          </el-timeline>
+          <el-table :data="modelList" style="width: 100%" size="small"
+            :header-cell-style="{ background: 'rgba(0,50,100,0.3)', color: '#e0e6ed' }">
+            <el-table-column prop="version" label="版本" width="80" />
+            <el-table-column prop="accuracy" label="准确率" width="80" />
+            <el-table-column prop="createTime" label="创建时间" />
+            <el-table-column label="状态" width="100">
+              <template #default="{ row }">
+                <el-tag :type="row.status === 'active' ? 'success' : 'info'" size="small">
+                  {{ row.status === 'active' ? '使用中' : '未使用' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="80">
+              <template #default="{ row }">
+                <el-button v-if="row.status !== 'active'" link type="primary" size="small" @click="switchModel(row)">切换</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
         </div>
       </el-col>
 
@@ -65,17 +95,31 @@
 
         <!-- 系统日志 -->
         <div class="tech-card" style="margin-top: 20px;">
-          <h3 class="card-title">系统日志</h3>
-          <el-table :data="logs" style="width: 100%; margin-top: 10px;" max-height="250"
-            header-cell-style="{ background: 'rgba(0,50,100,0.3)', color: '#e0e6ed' }">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <h3 class="card-title" style="margin-bottom: 0;">操作日志</h3>
+            <el-button type="success" size="small" @click="exportLogs"><el-icon><Download /></el-icon> 导出日志</el-button>
+          </div>
+          <el-table :data="logs" style="width: 100%; margin-top: 10px;" max-height="250" v-loading="logLoading"
+            :header-cell-style="{ background: 'rgba(0,50,100,0.3)', color: '#e0e6ed' }">
             <el-table-column prop="time" label="时间" width="170" />
-            <el-table-column prop="type" label="类型" width="100">
+            <el-table-column prop="user" label="用户" width="80" />
+            <el-table-column prop="module" label="模块" width="80" />
+            <el-table-column prop="action" label="操作" />
+            <el-table-column prop="level" label="级别" width="70">
               <template #default="{ row }">
-                <el-tag size="small" :type="row.type === 'error' ? 'danger' : ''">{{ row.type }}</el-tag>
+                <el-tag size="small" :type="row.level === 'error' ? 'danger' : row.level === 'warning' ? 'warning' : ''">{{ row.level }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="content" label="内容" />
           </el-table>
+          <el-pagination
+            v-if="logTotal > 0"
+            style="margin-top: 10px; justify-content: flex-end;"
+            v-model:current-page="logPage"
+            :page-size="20"
+            :total="logTotal"
+            layout="prev, pager, next"
+            @change="loadLogs"
+          />
         </div>
       </el-col>
     </el-row>
@@ -83,9 +127,9 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { getSystemConfig, updateSystemConfig } from '../api'
+import { getSystemConfig, updateSystemConfig, getModelList, exportLogs as apiExportLogs, switchModelVersion, getLogs, getModelInfo, getFeatureImportance } from '../api'
 
 const uploadHeaders = computed(() => ({
   Authorization: `Bearer ${localStorage.getItem('token')}`
@@ -99,12 +143,15 @@ const configForm = reactive({
   alertFraudRate: 20
 })
 
-const logs = ref([
-  { time: '2024-06-13 10:30:00', type: 'info', content: '用户 admin 登录系统' },
-  { time: '2024-06-13 10:25:00', type: 'info', content: '案件 CASE003 预测完成' },
-  { time: '2024-06-13 10:20:00', type: 'info', content: '批量导入 50 条案件数据' },
-  { time: '2024-06-13 09:15:00', type: 'warning', content: 'AI接口响应超时，已重试' }
-])
+const modelList = ref([])
+const modelInfo = ref(null)
+const featureImportance = ref([])
+const logs = ref([])
+const logLoading = ref(false)
+const logPage = ref(1)
+const logTotal = ref(0)
+
+const activeModel = computed(() => modelList.value.find(m => m.status === 'active') || null)
 
 const loadConfig = async () => {
   try {
@@ -118,15 +165,99 @@ const saveConfig = async () => {
     await updateSystemConfig(configForm)
     ElMessage.success('配置已保存')
   } catch {
-    ElMessage.success('配置已保存（模拟）')
+    ElMessage.error('配置保存失败')
   }
 }
 
-const onModelUpload = () => {
-  ElMessage.success('模型上传成功')
+const loadModels = async () => {
+  try {
+    const res = await getModelList()
+    modelList.value = res.data
+  } catch {}
 }
 
-onMounted(() => loadConfig())
+const loadModelInfo = async () => {
+  try {
+    const res = await getModelInfo()
+    modelInfo.value = res.data
+  } catch {}
+}
+
+const loadFeatureImportance = async () => {
+  try {
+    const res = await getFeatureImportance()
+    featureImportance.value = res.data
+  } catch {}
+}
+
+const switchModel = async (row) => {
+  try {
+    await switchModelVersion(row.id)
+    ElMessage.success('模型切换成功')
+    loadModels()
+  } catch {
+    ElMessage.error('模型切换失败')
+  }
+}
+
+const loadLogs = async () => {
+  logLoading.value = true
+  try {
+    const res = await getLogs({ page: logPage.value, pageSize: 20 })
+    logs.value = res.data.list
+    logTotal.value = res.data.total
+  } catch {
+    logs.value = []
+    logTotal.value = 0
+  } finally {
+    logLoading.value = false
+  }
+}
+
+const exportLogs = async () => {
+  try {
+    const res = await apiExportLogs()
+    const url = window.URL.createObjectURL(new Blob([res]))
+    const link = document.createElement('a')
+    link.href = url
+    link.setAttribute('download', 'operation_logs.xlsx')
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    ElMessage.success('日志导出成功')
+  } catch {
+    ElMessage.error('日志导出失败')
+  }
+}
+
+const onModelUpload = (response) => {
+  if (response.code === 200) {
+    ElMessage.success('模型上传成功')
+    loadModels()
+  } else {
+    ElMessage.error(response.message || '模型上传失败')
+  }
+}
+
+const onModelUploadError = () => {
+  ElMessage.error('模型上传失败')
+}
+
+let logTimer = null
+
+onMounted(() => {
+  loadConfig()
+  loadModels()
+  loadModelInfo()
+  loadFeatureImportance()
+  loadLogs()
+  // 每3秒自动刷新日志
+  logTimer = setInterval(loadLogs, 3000)
+})
+
+onUnmounted(() => {
+  if (logTimer) clearInterval(logTimer)
+})
 </script>
 
 <style scoped>

@@ -54,12 +54,6 @@
           </el-button>
         </el-form-item>
 
-        <el-form-item>
-          <el-button size="large" class="login-btn demo-btn" @click="handleDemo">
-            <span>体验模式</span>
-          </el-button>
-        </el-form-item>
-
         <div class="login-footer">
           <span style="color: #5a7a9a;">没有账号？</span>
           <el-link type="primary" @click="goRegister">注册账号</el-link>
@@ -98,17 +92,9 @@ const typewriter = () => {
   }, 100)
 }
 
-// 光标闪烁
-let cursorTimer
+// 光标闪烁由 CSS animation 控制，无需 JS 定时器
 onMounted(() => {
   typewriter()
-  cursorTimer = setInterval(() => {
-    // blink handled by CSS
-  }, 500)
-})
-
-onBeforeUnmount(() => {
-  clearInterval(cursorTimer)
 })
 
 // Canvas 粒子连线
@@ -210,7 +196,7 @@ const handleLogin = async () => {
     userStore.setUserInfo(res.data.user)
     ElMessage.success('登录成功')
     router.push('/')
-  } catch (err) {
+  } catch {
     // 错误已在拦截器处理
   } finally {
     loading.value = false
@@ -219,14 +205,6 @@ const handleLogin = async () => {
 
 const goRegister = () => {
   router.push('/register')
-}
-
-// 体验模式 - 跳过登录直接进入
-const handleDemo = () => {
-  userStore.setToken('demo-token')
-  userStore.setUserInfo({ username: 'demo', realName: '体验用户', role: 'superadmin' })
-  ElMessage.success('进入体验模式')
-  router.push('/')
 }
 </script>
 
@@ -488,18 +466,6 @@ const handleDemo = () => {
   0% { left: -100%; }
   50% { left: 100%; }
   100% { left: 100%; }
-}
-
-.demo-btn {
-  background: transparent;
-  border: 1px solid rgba(0, 150, 255, 0.3);
-  letter-spacing: 5px;
-}
-
-.demo-btn:hover {
-  background: rgba(0, 100, 200, 0.15);
-  border-color: rgba(0, 200, 255, 0.5);
-  box-shadow: 0 0 20px rgba(0, 150, 255, 0.2);
 }
 
 .login-footer {

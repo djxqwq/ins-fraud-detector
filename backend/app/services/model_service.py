@@ -3,6 +3,7 @@ import os
 import time
 import numpy as np
 import pandas as pd
+from app import db
 
 # 模型特征列表（23个特征）
 FEATURE_NAMES = [
@@ -16,6 +17,15 @@ FEATURE_NAMES = [
 
 _model = None
 _model_path = None
+
+def _get_threshold(key, default):
+    """从系统配置获取阈值"""
+    try:
+        from app.models.user import SystemConfig
+        cfg = SystemConfig.query.filter_by(key=key).first()
+        return float(cfg.value) if cfg else default
+    except:
+        return default
 
 def get_model():
     global _model, _model_path
@@ -33,6 +43,22 @@ def get_model():
             break
     if _model_path and os.path.exists(_model_path):
         _model = pickle.load(open(_model_path, 'rb'))
+    return _model
+
+def reload_model():
+    """重新加载模型（用于上传新模型后）"""
+    global _model, _model_path
+    _model = None
+    _model_path = None
+    return get_model()
+
+def reload_model_with_path(filepath):
+    """用指定路径重新加载模型"""
+    global _model, _model_path
+    _model = None
+    _model_path = filepath
+    if os.path.exists(filepath):
+        _model = pickle.load(open(filepath, 'rb'))
     return _model
 
 def preprocess_case(case_data):
@@ -83,7 +109,7 @@ def preprocess_case(case_data):
     return [features[name] for name in FEATURE_NAMES]
 
 def predict_single(case_data):
-    """单条预测"""
+    """单条预测，返回四级风险等级"""
     model = get_model()
     if model is None:
         return {'error': '模型未加载'}
@@ -96,11 +122,30 @@ def predict_single(case_data):
     proba = model.predict_proba(X)[0]
     elapsed = int((time.time() - start) * 1000)
 
+    # 二分类概率 -> 四级风险（使用系统配置阈值）
+    fraud_prob = float(proba[1]) if len(proba) > 1 else float(proba[0])
+    low_thresh = _get_threshold('lowThreshold', 0.3)
+    high_thresh = _get_threshold('highThreshold', 0.7)
+    if pred == 0:
+        risk_level = 0 if fraud_prob < low_thresh else 1  # 正常 / 低风险
+    else:
+        risk_level = 2 if fraud_prob < high_thresh else 3  # 中风险 / 高风险
+
+    # 获取当前活跃模型版本
+    model_version = 'XGBoost v1.0'
+    try:
+        from app.models.user import ModelVersion
+        active_mv = ModelVersion.query.filter_by(status='active').first()
+        if active_mv:
+            model_version = f'{active_mv.name} {active_mv.version}'
+    except:
+        pass
+
     return {
-        'riskLevel': int(pred),
-        'probability': float(proba[1]) if len(proba) > 1 else float(proba[0]),
+        'riskLevel': risk_level,
+        'probability': fraud_prob,
         'predictTime': max(elapsed, 1),
-        'modelVersion': 'XGBoost v1.0'
+        'modelVersion': model_version
     }
 
 def get_feature_importance():
