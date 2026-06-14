@@ -3,7 +3,7 @@
     <!-- 侧边栏 -->
     <el-aside :width="isCollapse ? '64px' : '220px'" class="sidebar">
       <div class="logo">
-        <el-icon :size="24" color="#00d4ff"><Key /></el-icon>
+        <img src="/logo.png" alt="logo" class="logo-img" />
         <span v-show="!isCollapse" class="logo-text">智能风控</span>
       </div>
 
@@ -40,7 +40,9 @@
         <div class="header-right">
           <el-dropdown @command="handleCommand">
             <span class="user-info">
-              <el-avatar :size="32" :icon="UserFilled" />
+              <el-avatar :size="32" style="background: linear-gradient(135deg, #0096ff, #00d4ff); font-size: 14px; font-weight: bold;">
+                {{ avatarLetter }}
+              </el-avatar>
               <span class="username">{{ userStore.userInfo.realName || userStore.userInfo.username || '用户' }}</span>
               <el-tag size="small" style="margin-left: 5px;" :type="roleTagType">{{ roleLabel }}</el-tag>
               <el-icon><ArrowDown /></el-icon>
@@ -69,7 +71,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Key, Fold, Expand, UserFilled, ArrowDown } from '@element-plus/icons-vue'
+import { Fold, Expand, ArrowDown } from '@element-plus/icons-vue'
 import { useUserStore } from '../store/user'
 
 const route = useRoute()
@@ -108,6 +110,11 @@ const roleTagType = computed(() => {
   return { reviewer: '', admin: 'warning', superadmin: 'danger' }[role] || 'info'
 })
 
+const avatarLetter = computed(() => {
+  const name = userStore.userInfo?.realName || userStore.userInfo?.username || '用'
+  return name.charAt(0).toUpperCase()
+})
+
 const handleCommand = (command) => {
   if (command === 'logout') {
     userStore.logout()
@@ -136,6 +143,13 @@ const handleCommand = (command) => {
   justify-content: center;
   gap: 10px;
   border-bottom: 1px solid rgba(0, 150, 255, 0.15);
+}
+
+.logo-img {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  object-fit: contain;
 }
 
 .logo-text {

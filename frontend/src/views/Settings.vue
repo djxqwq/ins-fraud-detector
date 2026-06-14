@@ -46,7 +46,7 @@
 
           <h4 style="color: #8899aa; margin-top: 20px; margin-bottom: 10px;">历史版本</h4>
           <el-table :data="modelList" style="width: 100%" size="small"
-            :header-cell-style="{ background: 'rgba(0,50,100,0.3)', color: '#e0e6ed' }">
+            :header-cell-style="{ background: 'rgba(0,45,90,0.6)', color: '#e0e6ed' }">
             <el-table-column prop="version" label="版本" width="80" />
             <el-table-column prop="accuracy" label="准确率" width="80" />
             <el-table-column prop="createTime" label="创建时间" />
@@ -100,14 +100,14 @@
             <el-button type="success" size="small" @click="exportLogs"><el-icon><Download /></el-icon> 导出日志</el-button>
           </div>
           <el-table :data="logs" style="width: 100%; margin-top: 10px;" max-height="250" v-loading="logLoading"
-            :header-cell-style="{ background: 'rgba(0,50,100,0.3)', color: '#e0e6ed' }">
+            :header-cell-style="{ background: 'rgba(0,45,90,0.6)', color: '#e0e6ed' }">
             <el-table-column prop="time" label="时间" width="170" />
             <el-table-column prop="user" label="用户" width="80" />
             <el-table-column prop="module" label="模块" width="80" />
             <el-table-column prop="action" label="操作" />
             <el-table-column prop="level" label="级别" width="70">
               <template #default="{ row }">
-                <el-tag size="small" :type="row.level === 'error' ? 'danger' : row.level === 'warning' ? 'warning' : ''">{{ row.level }}</el-tag>
+                <el-tag size="small" :type="row.level === 'error' ? 'danger' : row.level === 'warning' ? 'warning' : 'info'">{{ row.level }}</el-tag>
               </template>
             </el-table-column>
           </el-table>

@@ -47,6 +47,21 @@
       <el-col :span="14">
         <div class="tech-card">
           <h3 class="card-title">预测结果</h3>
+
+          <!-- 批量预测日志 -->
+          <div v-if="batchLog.length > 0" style="margin-bottom: 15px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <h4 style="color: #00d4ff; margin: 0;">批量预测日志</h4>
+              <el-button size="small" @click="batchLog = []">清空</el-button>
+            </div>
+            <div class="batch-log-box">
+              <div v-for="(log, i) in batchLog" :key="i" class="batch-log-item">
+                <el-tag :type="log.type" size="small" style="margin-right: 8px;">{{ log.label }}</el-tag>
+                <span>{{ log.msg }}</span>
+              </div>
+            </div>
+          </div>
+
           <div v-if="result" class="predict-result">
             <el-descriptions :column="2" border>
               <el-descriptions-item label="案件编号">{{ result.caseId }}</el-descriptions-item>
@@ -80,7 +95,7 @@
               </el-button>
             </div>
           </div>
-          <el-empty v-else description="请选择案件进行预测" />
+          <el-empty v-if="!result && batchLog.length === 0" description="请选择案件进行预测" />
         </div>
       </el-col>
     </el-row>
@@ -97,6 +112,7 @@ import { predictCase, batchPredict, getFeatureImportance, getAIReport, getCaseLi
 const predictForm = reactive({ caseId: '', sourceFile: '' })
 const predicting = ref(false)
 const batchPredicting = ref(false)
+const batchLog = ref([])
 const result = ref(null)
 const featureChartRef = ref()
 let featureChart = null
@@ -131,7 +147,7 @@ const loadPendingCases = async () => {
     const params = { page: 1, pageSize: 1000, sourceFile: predictForm.sourceFile }
     const res = await getCaseList(params)
     pendingCases.value = res.data.list.map(c => {
-      const statusMap = { pending: ['待预测', 'info'], predicted: ['已预测', 'warning'], reviewed: ['已审核', 'success'], approved: ['已通过', 'success'], rejected: ['已拒赔', 'danger'], archived: ['已归档', 'info'] }
+      const statusMap = { pending: ['待预测', 'info'], reviewing: ['待复核', 'warning'], reviewed: ['已复核', 'success'], approved: ['已通过', 'success'], rejected: ['已拒赔', 'danger'], archived: ['已归档', 'info'] }
       const [statusText, statusTag] = statusMap[c.status] || ['未知', 'info']
       return { ...c, statusText, statusTag }
     })
@@ -168,10 +184,21 @@ const doPredict = async () => {
 
 const doBatchPredict = async () => {
   batchPredicting.value = true
+  batchLog.value = []
   try {
-    await batchPredict()
+    const res = await batchPredict()
     ElMessage.success('批量预测完成')
     loadPendingCases() // 刷新案件列表
+    // 显示批量预测日志
+    const results = res.data?.results || []
+    batchLog.value = results.map(r => {
+      const type = r.riskLevel <= 1 ? 'success' : r.riskLevel === 2 ? 'warning' : 'danger'
+      return {
+        label: r.riskLabel,
+        type,
+        msg: `${r.caseId} — 欺诈概率 ${(r.probability * 100).toFixed(1)}% → ${r.status}`
+      }
+    })
   } catch {
     ElMessage.error('批量预测失败')
   } finally {
@@ -285,4 +312,21 @@ onBeforeUnmount(() => { try { featureChart?.dispose() } catch {} })
   color: #b0c4de;
   font-size: 14px;
 }
+.batch-log-box {
+  max-height: 300px;
+  overflow-y: auto;
+  background: rgba(0, 20, 50, 0.5);
+  border: 1px solid rgba(0, 150, 255, 0.15);
+  border-radius: 8px;
+  padding: 10px;
+}
+.batch-log-item {
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  color: #b0c4de;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+}
+.batch-log-item:last-child { border-bottom: none; }
 </style>

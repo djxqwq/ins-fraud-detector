@@ -249,15 +249,25 @@ def import_cases():
             'message': f'无法识别任何列。Excel列名: {", ".join(str(c) for c in df.columns[:10])}'
         })
 
+    # ========== 删除同来源的旧数据 ==========
+    source_file = file.filename
+    old_count = CaseInfo.query.filter_by(source_file=source_file).count()
+    if old_count > 0:
+        CaseInfo.query.filter_by(source_file=source_file).delete()
+        db.session.commit()
+
+    # ========== 获取当前最大 case_id 编号 ==========
+    from sqlalchemy import func
+    max_case = db.session.query(func.max(CaseInfo.id)).scalar() or 0
+
     # ========== 逐行导入 ==========
-    count = CaseInfo.query.count()
     imported = 0
     skipped = 0
     warnings = []
 
     for idx, row in df.iterrows():
-        count += 1
-        case_id = f'CASE{str(count).zfill(6)}'
+        max_case += 1
+        case_id = f'CASE{str(max_case).zfill(6)}'
 
         case_data = {}
         for excel_col, db_field in excel_to_db.items():
@@ -295,8 +305,12 @@ def import_cases():
                 warnings.append(f'行{idx+2}: {str(e)}')
 
     db.session.commit()
-    add_log(request.user.get('username', ''), '案件管理',
-            f'批量导入 {imported} 条案件（跳过{skipped}条）', 'info')
+    log_msg = f'批量导入 {imported} 条案件'
+    if old_count > 0:
+        log_msg += f'（替换旧数据{old_count}条）'
+    if skipped > 0:
+        log_msg += f'（跳过{skipped}条）'
+    add_log(request.user.get('username', ''), '案件管理', log_msg, 'info')
     return jsonify({
         'code': 200,
         'message': f'成功导入 {imported} 条案件' + (f'，跳过 {skipped} 条' if skipped else ''),
@@ -326,7 +340,7 @@ def export_cases():
         # 添加风险等级中文名
         risk_level_names = {0: '正常', 1: '低风险', 2: '中风险', 3: '高风险'}
         row['riskLevelName'] = risk_level_names.get(row.get('riskLevel'), '未知')
-        status_names = {'pending': '待预测', 'predicted': '已预测', 'reviewing': '复核中',
+        status_names = {'pending': '待预测', 'reviewing': '待复核', 'reviewed': '已复核',
                        'approved': '已通过', 'rejected': '已拒赔', 'archived': '已归档'}
         row['statusName'] = status_names.get(row.get('status'), row.get('status', ''))
         data.append(row)
@@ -344,7 +358,7 @@ def update_status(case_id):
     """更新案件状态"""
     data = request.get_json()
     new_status = data.get('status', '')
-    valid_statuses = ['pending', 'predicted', 'reviewing', 'approved', 'rejected', 'archived']
+    valid_statuses = ['pending', 'reviewing', 'reviewed', 'approved', 'rejected', 'archived']
     if new_status not in valid_statuses:
         return jsonify({'code': 400, 'message': f'无效状态，可选: {valid_statuses}'})
 

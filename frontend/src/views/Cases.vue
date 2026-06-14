@@ -20,8 +20,8 @@
         <el-col :span="4">
           <el-select v-model="searchForm.status" placeholder="处理状态" clearable style="width:100%">
             <el-option label="待预测" value="pending" />
-            <el-option label="已预测" value="predicted" />
-            <el-option label="复核中" value="reviewing" />
+            <el-option label="待复核" value="reviewing" />
+            <el-option label="已复核" value="reviewed" />
             <el-option label="已通过" value="approved" />
             <el-option label="已拒赔" value="rejected" />
             <el-option label="已归档" value="archived" />
@@ -68,7 +68,7 @@
     <!-- 案件列表 -->
     <div class="tech-card">
       <el-table :data="caseList" style="width: 100%" v-loading="loading"
-        :header-cell-style="{ background: 'rgba(0,50,100,0.3)', color: '#e0e6ed' }"
+        :header-cell-style="{ background: 'rgba(0,45,90,0.6)', color: '#e0e6ed' }"
         @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="50" fixed="left" />
         
@@ -95,7 +95,8 @@
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="viewDetail(row)">详情</el-button>
             <el-button link type="primary" size="small" v-if="row.status === 'pending'" @click="predictSingle(row)">预测</el-button>
-            <el-button link type="warning" size="small" v-if="row.status === 'predicted'" @click="goReview(row)">复核</el-button>
+            <el-button link type="warning" size="small" v-if="row.status === 'reviewing'" @click="goReview(row)">去复核</el-button>
+            <el-button link type="warning" size="small" v-if="row.status === 'approved' || row.status === 'reviewed'" @click="reReview(row)">重新复核</el-button>
             <el-button link type="danger" size="small" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -180,6 +181,7 @@
         :on-success="onImportSuccess"
         :on-error="onImportError"
         accept=".xlsx,.xls"
+        name="file"
       >
         <el-icon :size="40"><Upload /></el-icon>
         <div>将 Excel 文件拖到此处，或<em>点击上传</em></div>
@@ -190,7 +192,7 @@
     </el-dialog>
 
     <!-- 案件详情对话框 -->
-    <el-dialog v-model="showDetailDialog" title="案件详情" width="750px">
+    <el-dialog v-model="showDetailDialog" title="案件详情" width="750px" class="dark-dialog">
       <el-descriptions :column="2" border v-if="detailData">
         <el-descriptions-item label="案件编号">{{ detailData.caseId }}</el-descriptions-item>
         <el-descriptions-item label="保单号">{{ detailData.clNo }}</el-descriptions-item>
@@ -254,7 +256,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getCaseList, getCaseSources, createCase, predictCase, deleteCase, getCaseDetail, exportCases, batchDeleteCases, batchUpdateStatus } from '../api'
+import { getCaseList, getCaseSources, createCase, predictCase, deleteCase, getCaseDetail, exportCases, batchDeleteCases, batchUpdateStatus, addToReview } from '../api'
 import { useRouter } from 'vue-router'
 import { ArrowDown, Cpu, Check, Close, Folder, RefreshLeft, Delete } from '@element-plus/icons-vue'
 
@@ -312,11 +314,11 @@ const uploadHeaders = computed(() => ({
 const riskLabel = (v) => ['正常', '低风险', '中风险', '高风险'][v] || '未知'
 const riskTagType = (v) => ['success', 'info', 'warning', 'danger'][v] || 'info'
 const statusLabel = (v) => ({
-  pending: '待预测', predicted: '已预测', reviewing: '复核中',
+  pending: '待预测', reviewing: '待复核', reviewed: '已复核',
   approved: '已通过', rejected: '已拒赔', archived: '已归档'
 }[v] || v)
 const statusTagType = (v) => ({
-  pending: 'info', predicted: '', reviewing: 'warning',
+  pending: 'info', reviewing: 'warning', reviewed: 'success',
   approved: 'success', rejected: 'danger', archived: 'info'
 }[v] || 'info')
 
@@ -527,8 +529,28 @@ const viewDetail = async (row) => {
   showDetailDialog.value = true
 }
 
-const goReview = (row) => {
-  router.push({ path: '/review', query: { caseId: row.caseId } })
+const goReview = async (row) => {
+  try {
+    const res = await addToReview(row.caseId)
+    if (res.code === 200) {
+      ElMessage.success('已添加到复核队列')
+      loadData()
+    }
+  } catch (e) {
+    // 错误已在拦截器中处理
+  }
+}
+
+const reReview = async (row) => {
+  try {
+    const res = await addToReview(row.caseId)
+    if (res.code === 200) {
+      ElMessage.success('已重新添加到复核队列')
+      loadData()
+    }
+  } catch (e) {
+    // 错误已在拦截器中处理
+  }
 }
 
 const downloadTemplate = () => {
@@ -707,4 +729,41 @@ onMounted(() => { loadSources() })
 <style scoped>
 .page-container { padding: 10px; }
 .page-title { font-size: 20px; margin-bottom: 20px; }
+
+:deep(.dark-dialog .el-dialog) {
+  background: linear-gradient(145deg, #0b1e38 0%, #071428 100%) !important;
+  border: 1px solid rgba(0, 150, 255, 0.25) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6), 0 0 30px rgba(0, 100, 200, 0.1) !important;
+}
+:deep(.dark-dialog .el-dialog__header) {
+  background: rgba(0, 40, 80, 0.25) !important;
+  border-bottom: 1px solid rgba(0, 150, 255, 0.15) !important;
+}
+:deep(.dark-dialog .el-dialog__title) {
+  color: #e0e6ed !important;
+  font-weight: 600;
+}
+:deep(.dark-dialog .el-dialog__headerbtn .el-dialog__close) {
+  color: #8899aa !important;
+}
+:deep(.dark-dialog .el-dialog__headerbtn:hover .el-dialog__close) {
+  color: #00d4ff !important;
+}
+:deep(.dark-dialog .el-descriptions__label) {
+  background: rgba(0, 45, 90, 0.45) !important;
+}
+:deep(.dark-dialog .el-descriptions__content) {
+  color: #e0e6ed !important;
+  background: rgba(6, 18, 38, 0.6) !important;
+}
+:deep(.dark-dialog .el-descriptions__cell) {
+  border-color: rgba(0, 150, 255, 0.12) !important;
+}
+:deep(.dark-dialog .el-descriptions__header .el-descriptions__title) {
+  color: #e0e6ed !important;
+}
+:deep(.dark-dialog .el-step__line) {
+  background-color: rgba(136, 153, 170, 0.3) !important;
+}
 </style>

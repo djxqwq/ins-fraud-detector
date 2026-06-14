@@ -23,7 +23,7 @@
 
     <div class="tech-card">
       <el-table :data="userList" style="width: 100%" v-loading="loading"
-        :header-cell-style="{ background: 'rgba(0,50,100,0.3)', color: '#e0e6ed' }">
+        :header-cell-style="{ background: 'rgba(0,45,90,0.6)', color: '#e0e6ed' }">
         <el-table-column prop="id" label="ID" width="60" />
         <el-table-column prop="username" label="账号" width="120" />
         <el-table-column prop="realName" label="姓名" width="100" />

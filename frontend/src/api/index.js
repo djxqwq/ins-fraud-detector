@@ -42,6 +42,7 @@ export const aiChat = (data) => request.post('/ai/chat', data, { timeout: 60000 
 export const getReviewList = (params) => request.get('/review/pending', { params })
 export const submitReview = (data) => request.post('/review/submit', data)
 export const getReviewHistory = (params) => request.get('/review/history', { params })
+export const addToReview = (caseId) => request.post('/review/add', { caseId })
 
 // 数据统计
 export const getDashboardData = () => request.get('/stats/dashboard')

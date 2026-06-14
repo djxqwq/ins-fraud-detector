@@ -18,7 +18,7 @@ def dashboard():
     total_medium = RiskResult.query.filter(RiskResult.risk_level == 2).count()
     total_high = RiskResult.query.filter(RiskResult.risk_level == 3).count()
     total_reviewed = RiskResult.query.filter(RiskResult.review_result != '').count()
-    pending_review = CaseInfo.query.filter(CaseInfo.status.in_(['predicted', 'reviewing'])).count()
+    pending_review = CaseInfo.query.filter(CaseInfo.status == 'reviewing').count()
 
     # 风险率
     total_predicted = RiskResult.query.count()
@@ -172,7 +172,7 @@ def chart_data():
         if source_file:
             status_stats = status_stats.filter(CaseInfo.source_file == source_file)
         status_stats = status_stats.group_by(CaseInfo.status).all()
-        status_names = {'pending': '待预测', 'predicted': '已预测', 'reviewing': '复核中',
+        status_names = {'pending': '待预测', 'reviewing': '待复核', 'reviewed': '已复核',
                        'approved': '已通过', 'rejected': '已拒赔', 'archived': '已归档'}
         result = [{'name': status_names.get(s[0], s[0]), 'value': s[1]} for s in status_stats]
         return jsonify({'code': 200, 'data': result})

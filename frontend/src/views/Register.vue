@@ -15,7 +15,7 @@
 
       <div class="register-header">
         <div class="logo-icon">
-          <el-icon :size="40"><Key /></el-icon>
+          <img src="/logo.png" alt="logo" class="logo-image" />
           <div class="logo-ring"></div>
         </div>
         <h1 class="title">
@@ -359,6 +359,14 @@ const goLogin = () => {
   position: relative;
   box-shadow: 0 0 30px rgba(0, 150, 255, 0.2);
   animation: logoFloat 4s ease-in-out infinite;
+  overflow: hidden;
+}
+
+.logo-image {
+  width: 76px;
+  height: 76px;
+  object-fit: cover;
+  border-radius: 50%;
 }
 
 @keyframes logoFloat {

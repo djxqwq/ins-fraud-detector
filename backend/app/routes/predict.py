@@ -4,6 +4,7 @@ from app.models.case import CaseInfo, RiskResult
 from app.services.model_service import predict_single, get_feature_importance, get_model
 from app.utils.auth import login_required
 from app.utils.log import add_log
+from datetime import datetime
 
 predict_bp = Blueprint('predict', __name__)
 
@@ -62,11 +63,22 @@ def predict_case():
     )
     db.session.add(risk_result)
 
-    # 更新案件状态
-    case.status = 'predicted'
+    # 正常和低风险自动通过，中高风险进入待复核
+    if result['riskLevel'] <= 1:
+        case.status = 'approved'
+        risk_result.review_result = 'approved'
+        risk_result.review_comment = '系统自动通过'
+        risk_result.reviewer = 'system'
+        risk_result.review_time = datetime.now()
+        level_name = '正常' if result['riskLevel'] == 0 else '低风险'
+        status_msg = f'{level_name}，自动通过'
+    else:
+        case.status = 'reviewing'
+        status_msg = f'风险等级{result["riskLevel"]}，进入待复核'
+
     db.session.commit()
 
-    add_log(request.user.get('username', ''), '风控预测', f'预测案件 {case_id}，风险等级：{result["riskLevel"]}', 'info')
+    add_log(request.user.get('username', ''), '风控预测', f'预测案件 {case_id}，{status_msg}', 'info')
     return jsonify({'code': 200, 'message': '预测完成', 'data': risk_result.to_dict()})
 
 @predict_bp.route('/feature-importance', methods=['GET'])
@@ -113,7 +125,7 @@ def batch_predict():
         db.session.query(RiskResult.case_id)
     )).all()
 
-    count = 0
+    results = []
     for case in cases:
         case_data = {
             'app_amt': case.app_amt,
@@ -150,9 +162,25 @@ def batch_predict():
                 predict_time=result['predictTime']
             )
             db.session.add(risk_result)
-            case.status = 'predicted'
-            count += 1
+            # 正常和低风险自动通过，中高风险进入待复核
+            if result['riskLevel'] <= 1:
+                case.status = 'approved'
+                risk_result.review_result = 'approved'
+                risk_result.review_comment = '系统自动通过'
+                risk_result.reviewer = 'system'
+                risk_result.review_time = datetime.now()
+                status_text = '已通过'
+            else:
+                case.status = 'reviewing'
+                status_text = '待复核'
+            results.append({
+                'caseId': case.case_id,
+                'riskLevel': result['riskLevel'],
+                'riskLabel': ['正常', '低风险', '中风险', '高风险'][result['riskLevel']] or '未知',
+                'probability': result['probability'],
+                'status': status_text
+            })
 
     db.session.commit()
-    add_log(request.user.get('username', ''), '风控预测', f'批量预测 {count} 条案件', 'info')
-    return jsonify({'code': 200, 'message': f'批量预测完成，共处理 {count} 条案件'})
+    add_log(request.user.get('username', ''), '风控预测', f'批量预测 {len(results)} 条案件', 'info')
+    return jsonify({'code': 200, 'message': f'批量预测完成，共处理 {len(results)} 条案件', 'data': {'results': results}})

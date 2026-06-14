@@ -43,3 +43,6 @@ env/
 # 临时文件
 *.tmp
 *.temp
+
+# 上传文件
+uploads/

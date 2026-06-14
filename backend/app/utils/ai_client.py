@@ -4,7 +4,7 @@ import json
 # API 配置
 API_KEY = "sk-ws-H.REIEHPX.ryxs.MEUCIHEnK3--d1EKvkTOXrrvd_Sk1QJKa3NVbPtSmk-t54o-AiEA1ph6-16P_1JUWL3gTuN9uSxhERz_2E_C0yb6HxUEKwE"
 API_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
-MODEL = "qwen3.5-flash"
+MODEL = "qwen-flash"
 
 def call_ai(messages, temperature=0.7, max_tokens=2000):
     """调用 AI 模型"""
